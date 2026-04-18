@@ -1,0 +1,43 @@
+# Replicas Environment recipe for longrun.
+#
+# Drop this into your Replicas Environment config (or merge with an existing
+# one). The warm hook bootstraps memory on every VM spin-up; the exit hook
+# flushes any unsync'd writes. See https://github.com/you/longrun for details.
+
+warm_hooks:
+  # Install longrun once per VM. If you bake it into your base image, replace
+  # this block with a simple version check (`command -v longrun || fail`).
+  - curl -fsSL https://github.com/you/longrun/releases/latest/download/install.sh | sh
+
+  # Bind this VM's memory to the project's orphan `memory` branch. Idempotent.
+  # LONGRUN_REMOTE defaults to the repo's `origin`; override via env if needed.
+  - longrun link --branch memory
+
+  # Materialize the store's live entries into Claude Code's per-project memory
+  # dir, so CC sees prior knowledge immediately without a round-trip.
+  - longrun claude-sync
+
+  # Optional: a quick verify on startup surfaces stale entries to the agent.
+  - longrun verify --quick
+
+exit_hooks:
+  # Flush any writes the agent made during the session.
+  - longrun sync
+
+# Recommended Skills / MCPs
+skills:
+  # Ships in the npm package; points the agent at `.memory/AGENTS.md` and
+  # wires up the `memory_*` MCP tools.
+  - name: longrun-memory
+    source: node_modules/longrun/longrun-skill.md
+
+mcp_servers:
+  # Agents that prefer tool-use over the CLI get write/recall/verify/ls as MCP tools.
+  longrun:
+    command: longrun
+    args: ["mcp"]
+
+# Per-repo overrides (if you need them)
+# env:
+#   LONGRUN_REMOTE: git@github.com:you/memory-only-repo.git   # sibling-repo mode
+#   LONGRUN_BRANCH: feature/longrun-memory                     # non-default branch name
